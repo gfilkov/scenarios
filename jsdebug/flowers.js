@@ -126,7 +126,7 @@ const FlowerState = Object.freeze({
 });
 
 
-//// DeepSeel butterflys animation
+// DeepSeek butterflys animation
 let animClipIdle = null;
 let animClipHover = null;
 

@@ -51,6 +51,9 @@ class SceneComposer {
             this._animate = this._animate.bind(this);
             requestAnimationFrame(this._animate);
         }
+
+        // GF
+        this.callback = null;   // to be assigned if needed; callback(Object3D object, Vector3D point)
     }
 
     _onDoubleClick(event) {
@@ -76,6 +79,9 @@ class SceneComposer {
                     target = target.parent;
                 }
                 this._selectObject(target || hit.object);
+
+                if (this.callback)
+                    this.callback(target || hit.object, hit.point);
             }
         }
     }

@@ -66,9 +66,6 @@ function rasterReady(result) {
 }
 ////
 
-
-
-
 let startTime = Date.now();
 let timeout = 30000;	// 30 secs
 

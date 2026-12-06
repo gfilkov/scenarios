@@ -296,8 +296,11 @@ function xbClick() {
 }
 
 // This function is triggered by startButton; calls startShow() in scenario script
-function startScenario() {
+function startScenario(e) {
 	console.log("MoW_template::startScenario()");
+	e.target.disabled = true;	// source of event: button
+	//e.target.style.opacity = '0.5'; // Manually apply the faded look - no effect!?
+	e.target.style.color = '#F0F0F0';
 
 	// if rotateRequest = true in scenario
 	if (typeof rotateRequest !== 'undefined') {

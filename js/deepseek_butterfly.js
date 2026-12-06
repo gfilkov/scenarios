@@ -36,7 +36,7 @@ class Butterfly {
       this.timeOffset += deltaTime;
 
       // Flapping animation (assuming your model has animation)
-      this.model.mixer.update(deltaTime * this.flapSpeed);
+      this.model.mixer?.update(deltaTime * this.flapSpeed);
 
       // idling
       if (0 == this.speed)

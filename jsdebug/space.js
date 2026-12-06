@@ -525,7 +525,6 @@ function render(timestamp) {
     if (camera.position.z < 0) {
         let color = rasterParams.color ? rasterParams.color : 'white';
         messageOnCanvas(canvasText, rasterParams.message, { clear: false, strokeColor: color });
-
     }
 
     // crack on glass

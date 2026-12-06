@@ -3,6 +3,37 @@ function switchAnimation(animationManager, name, fadeDuration) {
 		animationManager.play(name, fadeDuration);
 	}
 }
+
+//#region GROUPS: AnimationObjectGroup handling
+// NB: Keep your own reference lists
+// const idleTrinkets = new Set(); // Set is good for easy add/remove
+function addToGroup(group, set, obj) {
+	group.add(obj);
+	set.add(obj);
+}
+
+function removeFromGroup(group, set, obj) {
+	group.remove(obj);
+	set.delete(obj);
+}
+
+function moveToGroup(fromGroup, fromSet, toGroup, toSet, obj) {
+	fromGroup.uncache(obj);
+	fromSet.delete(obj);
+	toGroup.add(obj);
+	toSet.add(obj);
+}
+
+function moveAll(fromGroup, fromSet, toGroup, toSet) {
+	fromSet.forEach(obj => {
+		fromGroup.uncache(obj);
+		toGroup.add(obj);
+		toSet.add(obj);
+	});
+	fromSet.clear();
+}
+//#endregion GROUPS
+
 class AnimationManager {
 	constructor(mixer, animations) {
 		this.mixer = mixer;

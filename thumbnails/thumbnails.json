@@ -96,6 +96,14 @@
       "scene": "xmas-tree",
       "type": "LED",
       "description": "Xmas Tree in the forest. LED strongly recommended. 1 - 2 lines, up to 16 chars wide"
+    },
+    {
+      "id": "s14",
+      "src": "thumbnails/repairs.png",
+      "title": "Butterflies",
+      "scene": "butterflies",
+      "type": "LED",
+      "description": "Butterflies: under construction"
     }
   ]
 }

@@ -162,6 +162,10 @@ switch (gfl_scene) {
         scriptNames.push("three", "orbit", "fflate", "gltfloader", "fflate", "GfAxesHelper", "skeleton", "butterfly");
         break;
 
+    case "butterflies":
+        scriptNames.push("three", "orbit", "GLTFLoader", "objloader", "decal", "GfAxesHelper", "skeleton", "AnimationManager");
+        break;
+
     default:
         console.log(`No ${gfl_scene} in the list.`);
 }

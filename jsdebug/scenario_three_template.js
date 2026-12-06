@@ -100,6 +100,11 @@ function startShow() {
 
 var requestId;
 var timer = new Timer();  // THREE.Timer
+// Optional: connect to document to handle tab switching  (depends on THREE version)
+if (typeof (timer.connect) === "function") {
+    timer.connect(document);
+}
+
 let loopRunning = false;    // added
 
 function animate(timestamp) {
@@ -130,6 +135,23 @@ function animate(timestamp) {
         loopStop();
     }
 }
+
+/*
+// render() pattern
+function render(timestamp) {
+    // 1. Must call update first and pass in the timestamp provided by rAF
+    timer.update(timestamp);
+
+    // 2. Get the time delta (in seconds), used to drive animations
+    const delta = timer.getDelta();
+    // const safeDelta = Math.min(delta, 0.1); to prevent physics from blowing up or animations jumping
+
+    // 3. Your update logic
+    // For example: mixer.update(delta); or object.rotation.y += delta;
+
+    renderer.render(scene, camera);
+}
+*/
 
 function loopStart() {
     console.log('scenario_three_template::loopStart()');
@@ -692,7 +714,7 @@ function createCanvases() {
     // pre-create canvases
     overlayCanvas = document.createElement('canvas');
     overlayCanvas.id = 'overlay';
-    overlayCanvas.style.pointerEvents = 'none';
+    //overlayCanvas.style.pointerEvents = 'none';
     overlayCanvas.style.setProperty('position', 'absolute', 'important');
 
     overlayCanvas.style.zIndex = "10";
@@ -703,12 +725,14 @@ function createCanvases() {
     overlayCanvas.width = gameWidth;
     overlayCanvas.height = gameHeight;
 
+    setOverlayInteractive(overlayCanvas, false);    // non-interactive (event-transparent)
+
     container.appendChild(overlayCanvas);
 
     // pre-create canvases
     canvas = document.createElement('canvas');
     canvas.id = 'scene';
-    canvas.style.pointerEvents = 'none';
+    ////canvas.style.pointerEvents = 'none';
     canvas.style.setProperty('position', 'absolute', 'important');
 
     canvas.width = gameWidth;
@@ -798,6 +822,14 @@ function getCanvasDisplaySize(canvas) {
         height: rect.height
     };
 }
+
+// Make overlayCanvas (textCanvas, frontCanvas, etc) "event-transparent"
+function setOverlayInteractive(overlayCanvas, interactive) {
+    overlayCanvas.style.pointerEvents = interactive ? 'auto' : 'none';
+}
+
+// const current = overlayCanvas.style.pointerEvents;
+// - Returns 'none', 'auto', or '' (empty string if never set inline)
 
 // Do not reuse context:
 // 1. Canvas may be resized - text will be botched.
