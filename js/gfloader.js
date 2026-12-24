@@ -22,32 +22,36 @@ if (!window.JSDEBUG) {
     }
 }
 
-const jquery = "https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js";
+const cdnPrefix = "https://cdn.jsdelivr.net/npm/";
+const cdnLatest = "https://cdn.jsdelivr.net/npm/three@0.187.0/";
+
+const jquery = cdnPrefix + "jquery@3.7.1/dist/jquery.min.js";
 
 // scripts from this array are loaded selectively for each scenario in loadByName()
 const scripts = [
-    // "https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"
-    // DEBUG
-    "https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.js"
+    //    , cdnPrefix + "three@0.187.0/src/Three.js|m"   // module: load latest via patch in order not to break other scripts.
+    //    , cdnLatest + "examples/jsm/loaders/GLTFLoader.js|m"
 
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/src/Three.js|m"   // module
+    // cdnPrefix + "three@0.132.2/build/three.min.js"
+    // DEBUG
+    cdnPrefix + "three@0.132.2/build/three.js"
 
     // special version for Marienbad, otherwise it looks poor.
     , "js/three/legacy/three.js"
 
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"
+    , cdnPrefix + "three@0.132.2/examples/js/controls/OrbitControls.js"
 
     , "js/controls/OrbitControls_qiao.js"
 
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/libs/fflate.min.js"
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/FBXLoader.js"
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/OBJLoader.js"
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/DRACOLoader.js"
+    , cdnPrefix + "three@0.132.2/examples/js/libs/fflate.min.js"
+    , cdnPrefix + "three@0.132.2/examples/js/loaders/GLTFLoader.js"
+    , cdnPrefix + "three@0.132.2/examples/js/loaders/FBXLoader.js"
+    , cdnPrefix + "three@0.132.2/examples/js/loaders/OBJLoader.js"
+    , cdnPrefix + "three@0.132.2/examples/js/loaders/DRACOLoader.js"
 
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/geometries/DecalGeometry.js"
+    , cdnPrefix + "three@0.132.2/examples/js/geometries/DecalGeometry.js"
 
-    , "https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/utils/SkeletonUtils.js"
+    , cdnPrefix + "three@0.132.2/examples/js/utils/SkeletonUtils.js"
 
     , "js/three/utils/SkeletonUtils.js"
     , "js/three/loaders/GLTFLoader_r97.js"
@@ -69,6 +73,7 @@ const scripts = [
     , "js/GfAxesHelper.js"
     , "js/AnimationManager.js"
     , "js/deepseek_butterfly.js"
+    , "jsdebug/TrinketLayout.js"
 
     // glitch addition
     , "js/shaders/CopyShader.js"
@@ -81,6 +86,7 @@ const scripts = [
 
     , "js/gifler.min.js"
     , "js/vector2js.js"
+    , "js/_patch_1.js|m"
 ];
 
 // Common MoW scripts: loaded all by loadScriptsRecursive(), after loadByName() is done.
@@ -88,7 +94,7 @@ const mowScripts = [
  "js/three/misc/Timer.js"
     , "js/screenfull.js"
 
-    , "https://cdn.jsdelivr.net/npm/video-stream-merger@4.0.1/dist/video-stream-merger.min.js"
+    , cdnPrefix + "video-stream-merger@4.0.1/dist/video-stream-merger.min.js"
     //    , "js/video-stream-merger.js"
 
     , "js/mow.js"
@@ -163,7 +169,8 @@ switch (gfl_scene) {
         break;
 
     case "butterflies":
-        scriptNames.push("three", "orbit", "GLTFLoader", "objloader", "decal", "GfAxesHelper", "skeleton", "AnimationManager");
+        //scriptNames.push(/* "three", "orbit", */ "Three.js|m", "GLTFLoader.js|m", "objloader", "decal", "GfAxesHelper", "skeleton", "AnimationManager");
+        scriptNames.push("_patch_1", "GfAxesHelper", "AnimationManager", "TrinketLayout");
         break;
 
     default:
@@ -171,6 +178,11 @@ switch (gfl_scene) {
 }
 
 function loadScriptBySrc(src, callback) {
+    if (!src) {
+        console.warn(`loadScriptBySrc(); src: ${src}`);
+        return;
+    }
+
     // check for module token
     let parts = src.split('|');
     let ismod = parts.length > 1;
@@ -298,7 +310,30 @@ function loadSceneScript() {
         src = src.replace('js/', 'jsdebug/');
     }
 
+    //// find if the scene script is module: was added to moduleNames
+    //const found = moduleNames.find((element) => element === playScript);
+    //if (found)
+    //    src += '|m';
+
     loadScriptBySrc(src);
 }
 
+///// FYI: promise version
+const addScript = async src => new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.addEventListener('load', resolve);
+    el.addEventListener('error', reject);
+    document.body.append(el);
+});
+
+// Usage:
+/*
+try {
+    await addScript('https://api.stackexchange.com/js/2.0/all.js');
+    // do something after it was loaded
+} catch (e) {
+    console.log(e);
+}
+*/
 
