@@ -27,7 +27,8 @@ class SceneComposer {
         this._objectControllers = [];
 
         // 1. Orbit Controls
-        this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+        //this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableDamping = true;
 
         // 2. Global AxesHelper (optional, for world coordinate reference)

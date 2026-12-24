@@ -147,7 +147,8 @@ class TrinketLayout {
             if (invertY) wz = -wz;
 
             //const trinket = this.model.clone();   // not for skinned meshes!
-            const trinket = THREE.SkeletonUtils.clone(this.model);
+            //const trinket = THREE.SkeletonUtils.clone(this.model);
+            const trinket = SkeletonUtils.clone(this.model);
 
             trinket.scale.setScalar(scale);
             trinket.position.set(wx, 0, wz);

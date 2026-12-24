@@ -1,3 +1,20 @@
+//import * as THREE from 'three';
+//import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+//import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+//// - using importmap in Play.html
+
+// valid URLs
+//https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/loaders/OBJLoader.js
+//https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/loaders/GLTFLoader.js
+
+//https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/controls/OrbitControls.js
+
+////// use jsm - js patch:
+//loadScriptBySrc('jsdebug/_patch_1.jsm|m', patchCallback);
+//function patchCallback() {
+//    console.log('jsm - js patch loaded');
+//}
+
 const scenario = "butterflies";
 const recordingDisabled = false;
 const recordingChecked = false;
@@ -15,8 +32,8 @@ const bannerCenterX = 0.35;
 const bannerCenterZ = 0;
 
 // lights
-const dirLtIntensity = 1;
-const ambLtIntensity = 2;
+const dirLtIntensity = 6;   // 8;   // 1;
+const ambLtIntensity = 20;  //32;   //2;
 
 // grass pad half-width (minus margin): grass-block-6x8
 const GRASS_W = 88;
@@ -46,11 +63,11 @@ trinketD = 0.1;
 // Loaders
 // R2endpoint - defined in Play.html
 // const pathbutterfly = R2endpoint + 'Fluttering butterfly.glb';
-const pathButterfly = 'models/Fluttering butterfly.glb';
+const pathButterfly = 'models/Fluttering_butterfly-v1.glb'; // v1: version corrected with GLTF Report
 const pathPot = '3D-models/flower_in_a_pot.glb';
 const pathApple = '3D-models/apple.glb';
-const pathTree = '3D-models/Apple Tree.glb';
-const pathGrass = '3D-models/Grass lawn.glb';
+const pathTree = '3D-models/AppleTree-v1.glb';
+const pathGrass = '3D-models/Grasslawn-v1.glb';
 const pathCrow = '3D-models/crow.glb';
 const pathTable = 'models/table.glb';
 const audioSrc = 'sounds/bird-chirping-in-the-garden-sound-effect.mp3';
@@ -59,7 +76,6 @@ const audioSrc = 'sounds/bird-chirping-in-the-garden-sound-effect.mp3';
 //#endregion CONFIG
 
 let scene, camera, renderer;
-let gltfLoader;
 
 let butterflies = [];
 let butterfly = null;
@@ -84,6 +100,8 @@ let animationManager;
 // I will create 2 animation groups for both animarions (idle and hover).
 const animGroupIdle1 = new THREE.AnimationObjectGroup();
 const animGroupIdle2 = new THREE.AnimationObjectGroup();
+
+let animGroupsIdle = [];
 
 const animGroupFly1 = new THREE.AnimationObjectGroup();
 const animGroupFly2 = new THREE.AnimationObjectGroup();
@@ -131,6 +149,7 @@ const audio = new THREE.Audio(listener);
 const skyGeometry = new THREE.SphereGeometry(500, 32, 32);
 
 // Create custom shader material
+// NB:       #include <colorspace_fragment> // addition necessary for latest THREE versions.
 const skyMaterial = new THREE.ShaderMaterial({
     vertexShader: `
     varying vec3 vWorldPosition;
@@ -163,6 +182,7 @@ const skyMaterial = new THREE.ShaderMaterial({
       vec3 color = mix(groundColor, skyColor, blend);
       
       gl_FragColor = vec4(color, 1.0);
+      #include <colorspace_fragment>
     }
   `,
     uniforms: {
@@ -177,8 +197,6 @@ const skyMaterial = new THREE.ShaderMaterial({
 const skySphere = new THREE.Mesh(skyGeometry, skyMaterial);
 // scene.add(skySphere); => init()
 
-//#region RASTER
-
 // ShowRaster.js:
 // NB: uses global rasterParams object (ShowRaster.js). Set other properties if/as needed.
 rasterParams.fontFamily = 'LED';	// enforced in this scenario
@@ -190,69 +208,198 @@ if (!magicWord)
 
 let myMessage = rasterParams.message ? rasterParams.message : defaultMessage;
 
-getRaster(rasterReady, magicWord);
+//#region LOADERS   // asynchronous, to avoid racing condition mess
 
-// callback
-// strange thing happening... rasterReady() called more than once, breaking checkAssets() logic.
-// Using safety catch myAssetsCount
-let myAssetsCount = -1;
-function rasterReady(result) {
-    console.log("rasterReady('", result.Text, "')");
+async function fetchRasterFromApiAsync({ api, param, slogan } = {}) {
+    console.log(`fetchRasterFromApiAsync(${api}, param: ${param}, slogan: ${slogan})`);
 
-    if (myAssetsCount > 0) {
-        console.log("NB: extra call of rasterReady('", result.Text, "'); skipping.");
-        return;
+    // Resolve the text to send: slogan overrides param.text for multi-slogan scenarios.
+    const text = slogan ?? param?.text;
+    if (!text) {
+        throw new Error('Parameter "text" is required');
     }
 
-    if (result.Success)
-        isRasterReady = true;   // external: ShowRaster
+    const url = buildRasterUrl(api, param, text);
 
-    // raster = result;	// use global raster from ShowRaster
-    rasterCount = getRasterCount(result);   // ShowRaster.js
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(`Raster API failed: ${response.status} ${response.statusText}`);
+    }
 
-    assetsCount++;
-    checkAssets(assets, assetsCount, 'raster');
-
-    myAssetsCount = assetsCount;
+    return response.json();
 }
-//#endregion RASTER
 
-initAssets();
+function buildRasterUrl(api, param, text) {
+    const url = new URL(api);
+    url.searchParams.set('text', text);
 
-// poor-man version of AssetLoader for three.js
-function initAssets() {
-    console.log(scenario, ': initAssets(', assets, ')');
+    // Only forward the params the API understands.
+    const passthrough = [
+        'align', 'fontFamily', 'fontSize',
+        'canvasWidth', 'canvasHeight', 'step',
+    ];
+    for (const key of passthrough) {
+        if (param?.[key] != null) {
+            url.searchParams.set(key, param[key]);
+        }
+    }
+    return url.toString();
+}
 
-    // 1: raster, 2: pot, 3: grass, 4: apple, 5: table, 6: tree, 7: butterfly, 8: sound
-    gltfLoader = new THREE.GLTFLoader();
-    const audioLoader = new THREE.AudioLoader();
+const gltfLoader = new GLTFLoader();
+const audioLoader = new THREE.AudioLoader();
 
-    loadGltfModel(pathTable, tableOnLoad);  // table.glb
-    loadGltfModel(pathPot, potOnLoad);    // flower in the pot
-    loadGltfModel(pathGrass, grassOnLoad);
-    loadGltfModel(pathApple, appleOnLoad);
-    loadGltfModel(pathTree, treeOnLoad);
-    loadGltfModel(pathButterfly, butterflyOnLoad);
+// wrap synchronous loader in async func
+function loadAsync(loader, url) {
+    return new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
+}
 
-    //Load a sound and set it as the Audio object's buffer
-    audioLoader.load(audioSrc, function (buffer) {
-        audio.setBuffer(buffer);
-        audio.setLoop(true);
+// 1. The two things the trinket needs — processed together, the moment both are ready.
+const rasterPromise = fetchRasterFromApiAsync({ api: apiUrl, param: rasterParams, slogan: magicWord });
+const butterflyPromise = loadAsync(gltfLoader, pathButterfly);
 
-        assetsCount++;
-        checkAssets(assets, assetsCount, 'audio');
+// 2. The six independent models — each processed the moment it arrives.
+const extras = [
+    loadAsync(gltfLoader, pathPot).then(gltf => handleModel(gltf.scene, 'Pot')),
+    loadAsync(gltfLoader, pathApple).then(gltf => handleModel(gltf.scene, 'Apple')),
+    loadAsync(gltfLoader, pathTree).then(gltf => handleModel(gltf.scene, 'Tree')),
+    loadAsync(gltfLoader, pathGrass).then(gltf => handleModel(gltf.scene, 'Grass')),
+    loadAsync(gltfLoader, pathTable).then(gltf => handleModel(gltf.scene, 'Table')),
+    // ...
+    loadAsync(audioLoader, audioSrc).then(buffer => handleAudio(buffer)),
+];
+
+// 3. Build the trinket layout as soon as raster+butterfly are ready (not waiting for extras).
+//const [raster, butterfly] = await Promise.all([rasterPromise, butterflyPromise]);
+//const layout = new TrinketLayout({ raster, model: butterfly });
+//- Uncaught SyntaxError: await is only valid in async functions and the top level bodies of modules; fix:
+
+async function createLayout() {
+    //debugger; // Execution will definitely pause here
+
+    const [result, gltf] = await Promise.all([rasterPromise, butterflyPromise]);
+
+    //debugger; // Pause when callback executes
+
+    raster = result;
+    butterfly = gltf.scene;
+
+    // retrieve butterly animations
+    if (gltf.animations.length > 0) {
+        animations = gltf.animations;
+
+        // Check available animations
+        console.log('Available animations:', animations.map(anim => anim.name));
+    }
+
+    // rasterCount - required in scenario_three_template::initAll()
+    rasterCount = raster.Statistics.TotalPoints;
+
+    checkAssets(assets, ++assetsCount, 'raster');
+    checkAssets(assets, ++assetsCount, 'butterfly');
+
+    layout = new TrinketLayout({
+        raster: raster,
+        rectBanner: { w: BANNER_WIDTH, h: BANNER_HEIGHT },   // centered at origin, XZ plane
+        model: butterfly,
+        trinketD: trinketD,
+        trinketSizeMin: 0.06,	// 0.15,	// restriction does not work!?
+        trinketSizeMax: 0.3,	// 0.6,
+        density: 1.1,
+        visualize: DEBUG,   // true,
+        onTrinket: onTrinket
     });
+    // ...rest of the processing
 }
+let layout;
+createLayout().catch(err => console.error('Trinket setup failed:', err));
+
+// 4. Optionally wait for extras only if something downstream needs them all.
+async function checkExtras() {
+    /* const */ results = await Promise.allSettled(extras);
+
+    const failed = results.filter(r => r.status === 'rejected');
+    if (failed.length) {
+        console.error('Loaders failed:', failed);
+        // decide: abort, or continue with what loaded
+    }
+
+    // debugger;
+
+    [pot, apple, tree, grass, table/* ... */] = results.map(r => r.status === 'fulfilled' ? r.value : null);
+}
+let results;
+checkExtras().catch(err => console.error('checkExtras() failed:', err));
+
+
+// models handlers
+function handleModel(model, name) {
+    model.name = name;
+    model.userData.isSelectableRoot = true;
+    model.traverse(child => {
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+    });
+    checkAssets(assets, ++assetsCount, name);
+    return model;
+}
+
+function handleAudio(buffer) {
+    audio.setBuffer(buffer);
+    audio.setLoop(true);
+    checkAssets(assets, ++assetsCount, 'Audio');
+}
+
+//#endregion LOADERS
+
+function setLayout() {
+    // test translations
+    layout.setPosition(0.2, tabletopY + 0.01, 0);   // a wee bit to the right, away from flower pot
+    //layout.setRotation(Math.PI / 4, 0, 0);
+
+    // handle butterflies out of table: visible = false? animation = 'hover'?
+    layout.trinkets.forEach((trinket) => {
+        // param: idx or object
+        // TrinketLayout.getTrinketWorldPosition(which, target = new THREE.Vector3())
+        trinket.userData.target = layout.getTrinketWorldPosition(trinket);
+
+        // for using on the 'home' stage to select animation: idle or hover
+        trinket.userData.overTable = isOverTable(trinket);
+    });
+
+    shuffle(layout.trinkets);
+
+    layout.addTo(scene);
+}
+
+// {function(THREE.Object3D, Object, TrinketLayout):void}
+let idx = 0;
+function onTrinket(trinket, params, myLayout) {
+    // params: {X, Y, iChar, iLine, iPoint, scale, /* world params: */ wx, wz}
+    //console.log(`X: ${params.X}, Y: ${params.Y}, iChar: ${params.iChar}, iLine: ${params.iLine}, iPoint: ${params.iPoint},
+    //    scale: ${params.scale}, wx: ${params.wx}, wy: ${params.wy}, wz: ${params.wz}`);   // DEBUG
+
+    trinket.name = `butterfly_${params.iChar}_${params.iPoint}`;
+    trinket.userData.idx = idx++;
+
+    // mow::random(min, max)
+    trinket.rotation.y = random(-Math.PI, Math.PI);
+}
+
+////////// move above to loades section
 
 let canvas = null, overlayCanvas = null, container = null;	// overlayContext - do not reuse, create on the fly
 // Why it is not that bad: I am not using context (drawind) on each frame, but only as necessary.
 
-// called from mow_template:checkAssets() when all assets are loaded
-let composer = null;    // for debug
 
 // called from MoW_templates::checkAssets()
 let trinkets;
 let bannerPos = new THREE.Vector3(bannerCenterX, tabletopY, 0);
+
+
+//#region FRAMEWORK
+// init is called from MoW_templates() when all assets are loaded
+let composer = null;    // for debug
+
 function init() {
     console.log(scenario + ': init()');
 
@@ -271,13 +418,13 @@ function init() {
     // White directional light at half intensity shining from the top.
     directionalLight = new THREE.DirectionalLight(0xffffff);
     directionalLight.intensity = dirLtIntensity;
-    directionalLight.position.set(-10, 20, 10);
+    directionalLight.position.set(10, 10, 10);
     directionalLight.castShadow = true;
     scene.add(directionalLight);
 
     ////////////// DeepSeek
     // Adjust shadow camera properties.
-    // (Otherwise the scene will have smaller limited shadowed rect and nio shadows outside the rect)
+    // (Otherwise the scene will have smaller limited shadowed rect and no shadows outside the rect)
     directionalLight.shadow.camera.left = -60;  // Adjust as needed
     directionalLight.shadow.camera.right = 60;
     directionalLight.shadow.camera.top = 60;
@@ -288,6 +435,10 @@ function init() {
     // Optional: Increase shadow map resolution for better quality
     directionalLight.shadow.mapSize.width = 2048;
     directionalLight.shadow.mapSize.height = 2048;
+
+    directionalLight.shadow.bias = -0.0001;          // Reduce shadow acne, adjust slightly based on effect
+    directionalLight.shadow.normalBias = 0.01;       // Improve self-shadowing artifacts on curved surfaces (like apples)
+    directionalLight.shadow.radius = 2;              // Increase softness (new PCFShadowMap controls softness via radius)
 
     /////
     //const shadowHelper = new THREE.CameraHelper(directionalLight.shadow.camera);
@@ -318,7 +469,7 @@ function init() {
 
     // SHADOWS!
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap; // default THREE.PCFShadowMap
+    //renderer.shadowMap.type = THREE.PCFSoftShadowMap; // default THREE.PCFShadowMap
 
     // Set size (whole window)
     renderer.setSize(gameWidth, gameHeight);
@@ -326,19 +477,19 @@ function init() {
     // black -> transparent
     // renderer.setClearColor(0xffffff, 0);
 
-    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    //controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.target.set(0, 1, 0);
-
-    // add Butterflies class
-    loadScriptBySrc('js/deepseek_butterfly.js', setButterflies);
 
     setGrass();
     setTable();
     setPot();
     setApple();
     setTree();
-    // setButterflies(); -> called from callback above
+    setButterflies();
+
+    setLayout();    // can't run it before [Play] button because the scne and raycaster are required. Hence some delay on [Play]
 
     //////// Brilliant DeepSeek suggestion:
     //// whenReady(() => stone, setStones); etc
@@ -386,111 +537,6 @@ function init() {
     }
 }
 
-//#region LOADERS
-function loadGltfModel(path, callback) {
-    let model = null;
-    gltfLoader.load(
-        path,
-        (gltf) => {
-            model = gltf.scene;
-
-            // tag tre root!
-            model.userData.isSelectableRoot = true; // adds custom property
-
-            // list animations (to extract later)
-            if (gltf.animations.length > 0) {
-                animations = gltf.animations;
-
-                // Check available animations
-                console.log('Available animations:', animations.map(anim => anim.name));
-            }
-
-            // add shadows? modify materials?
-            gltf.scene.traverse(function (child) {
-                if (child.isMesh) {
-                    child.castShadow = true;
-                    child.receiveShadow = true;
-                }
-            });
-
-            callback(model);
-        },
-        (xhr) => {
-            // console.log((xhr.loaded / xhr.total) * 100 + '% loaded');
-            let percent = Math.round((xhr.loaded / xhr.total) * 100);
-            let msg = path + ': ' + percent + '% loaded';
-            console.log(msg);
-            // logToServer(msg, 'gltfLoader.load', scenario);
-        },
-        (error) => {
-            console.log(error);
-            logToServer('ERROR', 'gltfLoader.load', scenario);
-        }
-    );
-}
-
-// NB: scene is not ready yet to use in these functions!
-function tableOnLoad(model) {
-    console.log(scenario + ': tableOnLoad()');
-
-    table = model;
-    table.name = "Table";
-
-    checkAssets(assets, ++assetsCount, 'table');
-}
-
-function potOnLoad(model) {
-    console.log(scenario + ': potOnLoad()');
-
-    pot = model;
-
-    pot.name = "Flower Pot"; // it was "Sketchfab_Scene" - useless. Many models have no names.
-
-    checkAssets(assets, ++assetsCount, 'pot');
-}
-
-function grassOnLoad(model) {
-    console.log(scenario + ': grassOnLoad()');
-
-    grass = model;
-    grass.name = "Grass";
-
-    checkAssets(assets, ++assetsCount, 'grass');
-}
-
-function appleOnLoad(model) {
-    console.log(scenario + ': appleOnLoad()');
-
-    apple = model;
-    apple.name = "Apple";
-
-    checkAssets(assets, ++assetsCount, 'apple');
-}
-
-function treeOnLoad(model) {
-    console.log(scenario + ': treeOnLoad()');
-
-    tree = model;
-    tree.name = "Apple Tree"
-
-    checkAssets(assets, ++assetsCount, 'tree');
-}
-
-function butterflyOnLoad(model) {
-    console.log(scenario + ': butterflyOnLoad()');
-
-    butterfly = model;
-    butterfly.name = "Butterfly";
-
-    // Create an AnimationMixer
-    mixer = new THREE.AnimationMixer(butterfly);
-    animationManager = new AnimationManager(mixer, animations);
-
-    checkAssets(assets, ++assetsCount, 'butterfly');
-}
-//#endregion LOADERS
-
-//#region FRAMEWORK
 // called from scenario_three_template::initAll(); returns bool initialized
 function initAllCustom() {
     console.log(scenario + ': initAllCustom()');
@@ -501,6 +547,8 @@ function initAllCustom() {
         canvas = $('canvas')[0];
         ready = false;
     }
+
+    // loadingIndicator.hide();    // set in mow_template (does not show!?)
 
     //// ### DEBUG: move to update(stage)
     switchAnimation(animationManager, 'idle', 0);	// AnimationManager.js
@@ -549,6 +597,11 @@ function update(delta) {
     //    butterfly.controller.update(delta);  // butterfly.controller is missing in clones
     //}
 
+    // debugUpdate(delta);
+
+}
+
+function debugUpdate(delta) {
     switch (stage) {
         case -1:
             // ### DEBUG time only; normally all start from hover (fly) animation
@@ -589,6 +642,7 @@ function update(delta) {
             break;
     }
 }
+
 function setGrass() {
     console.log(scenario + ': setGrass()');
 
@@ -601,6 +655,15 @@ function setGrass() {
 
 function setTable() {
     console.log(scenario + ': setTable()');
+
+    // change cloth color
+    table.traverse((child) => {
+        if (child.isMesh) {
+            if (child.name.includes('cloth')) {
+                child.material.color.setHex(0x00ff00);
+            }
+        }
+    });
 
     scene.add(table);
 }
@@ -638,7 +701,7 @@ function setTree() {
 }
 
 // ### use my TrinketLayout class
-let layout;
+//let layout;
 function setButterflies() {
     console.log(scenario + ': setButterflies()');
 
@@ -657,54 +720,6 @@ function setButterflies() {
     butterfly.position.set(BUTTERFLY_X, appletopY, BUTTERFLY_Z);
 
     scene.add(butterfly);
-
-    // add TrinketLayout class
-    loadScriptBySrc('jsdebug/TrinketLayout.js', onLayout);
-    function onLayout() {
-        layout = new TrinketLayout({
-            raster: raster,
-            rectBanner: { w: BANNER_WIDTH, h: BANNER_HEIGHT },   // centered at origin, XZ plane
-            model: butterfly,
-            trinketD: trinketD,
-            trinketSizeMin: 0.06,	// 0.15,	// restriction does not work!?
-            trinketSizeMax: 0.3,	// 0.6,
-            density: 1.1,
-            visualize: DEBUG,   // true,
-            onTrinket: onTrinket
-        });
-
-        // test translations
-        layout.setPosition(0.2, tabletopY + 0.01, 0);   // a wee bit to the right, away from flower pot
-        //layout.setRotation(Math.PI / 4, 0, 0);
-
-        layout.addTo(scene);	// this func adds all trinkets to parent ()
-
-        // handle butterflies out of table: visible = false? animation = 'hover'?
-        layout.trinkets.forEach((trinket) => {
-            // param: idx or object
-            // TrinketLayout.getTrinketWorldPosition(which, target = new THREE.Vector3())
-            trinket.userData.target = layout.getTrinketWorldPosition(trinket);
-
-            // for using on the 'home' stage to select animation: idle or hover
-            trinket.userData.overTable = isOverTable(trinket);
-        });
-
-        shuffle(layout.trinkets);
-    }
-
-    // {function(THREE.Object3D, Object, TrinketLayout):void}
-    let idx = 0;
-    function onTrinket(trinket, params, myLayout) {
-        // params: {X, Y, iChar, iLine, iPoint, scale, /* world params: */ wx, wz}
-        //console.log(`X: ${params.X}, Y: ${params.Y}, iChar: ${params.iChar}, iLine: ${params.iLine}, iPoint: ${params.iPoint},
-        //    scale: ${params.scale}, wx: ${params.wx}, wy: ${params.wy}, wz: ${params.wz}`);   // DEBUG
-
-        trinket.name = `butterfly_${params.iChar}_${params.iPoint}`;
-        trinket.userData.idx = idx++;
-
-        // mow::random(min, max)
-        trinket.rotation.y = random(-Math.PI, Math.PI);
-    }
 }
 
 // find if trinket is on or above the table
@@ -752,7 +767,21 @@ function hitCallback(object, point) {
 document.addEventListener("keydown", onDocumentKeyDown, false);
 
 function onDocumentKeyDown(event) {
+    switch (event.keyCode) {
+        case 32:	// space
+            let vis = layout.debugQuads.banner.visible;
+            layout.setVisualize(!vis); // toggle
+            break;
+        case 39:    // ->
+            stage++;
+            break;
+    }
+}
+function __onDocumentKeyDown(event) {
     let name = '';
+
+    // debugger;
+    // 39: ->
 
     switch (event.keyCode) {
         case 32:	// space
@@ -834,3 +863,32 @@ function moveToAnimationGroup(trinket, group) {
     trinket.userData.animationGroup = group;    // valid AG or null
 }
 //#endregion TEST
+
+// Annoying rasing condition. Calling some function when some objects are not ready yet.
+// Attempt to handle:
+// objs[] - objects to wait for (!null)
+// func - function to call when ready.
+function waitAndCall(objs, func, maxAttempts = 20, interval = 100) {
+    let attempts = 0;
+
+    const timer = setInterval(() => {
+        attempts++;
+
+        // check objects
+        let condition = true;
+        for (let i = 0; i < objs.length; i++) {
+            if (!objs[i]) {
+                condition = false;
+                break;
+            }
+        }
+
+        if (condition) {
+            clearInterval(timer);
+            func();
+        } else if (attempts >= maxAttempts) {
+            clearInterval(timer);
+            console.error('Assets failed to load after', maxAttempts, 'attempts');
+        }
+    }, interval);
+}

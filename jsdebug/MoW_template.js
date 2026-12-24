@@ -85,7 +85,8 @@ window.onload = function () {
 	// initAssets();
 }
 
-// returns boolean DEBUG
+// returns boolean DEBUG: surprize: does not work in async scenarios.
+// run your debug scenario as index.html ? debug = 1 or set localStorage.DEBUG = '1' in the console.
 function checkDebug() {
 	let dbg = false;
 
@@ -97,6 +98,14 @@ function checkDebug() {
 		// delay > 0.1 sec
 		console.log('DEBUG mode detected');
 		dbg = true;
+	}
+
+	// check for URL flag
+	if (!dbg) {
+		const DEBUG = new URLSearchParams(location.search).has('debug')
+			|| localStorage.getItem('DEBUG') === '1';
+
+		dbg = DEBUG;
 	}
 
 	return dbg;
@@ -296,11 +305,10 @@ function xbClick() {
 }
 
 // This function is triggered by startButton; calls startShow() in scenario script
+// Uses LoadingIndicator.js; var - make global // ### does not show!?
+// var loadingIndicator = new LoadingIndicator({ text: 'Building animation…', position: 'center' });
 function startScenario(e) {
 	console.log("MoW_template::startScenario()");
-	e.target.disabled = true;	// source of event: button
-	//e.target.style.opacity = '0.5'; // Manually apply the faded look - no effect!?
-	e.target.style.color = '#F0F0F0';
 
 	// if rotateRequest = true in scenario
 	if (typeof rotateRequest !== 'undefined') {
@@ -319,11 +327,20 @@ function startScenario(e) {
 		return;
 	}
 
-	// if recording was checked
-	//var chk = document.querySelector('input#reqRecord');
-	//chk = document.getElementById("reqRecord");
-	//reqRecord = chk.checked;
+	let btn = e.target;
+	requestAnimationFrame((btn) => { btn.textContent = "Wait..."; });
 
+	//// ### nothing works, screen is not redrawn, button stays the same...
+	e.target.textContent = "Wait...";
+
+	e.target.disabled = true;	// source of event: button
+	//e.target.style.opacity = '0.5'; // Manually apply the faded look - no effect!?
+	e.target.style.color = '#F0F0F0';
+
+	// loadingIndicator.show();	// remove in <scenario>.initAllCustom()
+	////
+
+	// if recording was checked
 	reqCapture = document.querySelector('input#reqCapture').checked;
 	reqRTC = document.querySelector('input#reqRTC').checked;
 
