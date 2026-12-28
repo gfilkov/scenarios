@@ -88,7 +88,7 @@ let grass = null;
 let DENSITY = 1;    // to calculate
 
 // assets load counters
-let assets = 8;		// raster, pot, grass, apple, table, tree, butterfly, sound
+let assets = 9;		// raster, pot, grass, apple, table, tree, butterfly, sound + trinkets
 let assetsCount = 0;
 
 /////////// butterflys animation
@@ -98,38 +98,31 @@ let animationManager;
 
 // To desynchronize butterflies
 // I will create 2 animation groups for both animarions (idle and hover).
-const animGroupIdle1 = new THREE.AnimationObjectGroup();
-const animGroupIdle2 = new THREE.AnimationObjectGroup();
 
-let animGroupsIdle = [];
+let animGroupsIdle = [2];
+let animGroupsFly = [2];
 
-const animGroupFly1 = new THREE.AnimationObjectGroup();
-const animGroupFly2 = new THREE.AnimationObjectGroup();
+animGroupsIdle[0] = new THREE.AnimationObjectGroup();
+animGroupsIdle[1] = new THREE.AnimationObjectGroup();
+animGroupsIdle[0].name = 'animGroupIdle0';
+animGroupsIdle[1].name = 'animGroupIdle1';
 
-// big issues with passing trinkets between groups. 1st thing: identify them for viewing in debugger:
-animGroupIdle1.name = 'animGroupIdle1';
-animGroupIdle2.name = 'animGroupIdle2';
-animGroupFly1.name = 'animGroupFly1';
-animGroupFly2.name = 'animGroupFly2';
+animGroupsFly[0] = new THREE.AnimationObjectGroup();
+animGroupsFly[1] = new THREE.AnimationObjectGroup();
+animGroupsFly[0].name = 'animGroupFly0';
+animGroupsFly[1].name = 'animGroupFly1';
 
-const mixerIdle1 = new THREE.AnimationMixer(animGroupIdle1);
-const mixerIdle2 = new THREE.AnimationMixer(animGroupIdle2);
+let mixersIdle = [2];
+let mixersFly = [2];
 
-const mixerFly1 = new THREE.AnimationMixer(animGroupFly1);
-const mixerFly2 = new THREE.AnimationMixer(animGroupFly2);
+mixersIdle[0] = new THREE.AnimationMixer(animGroupsIdle[0]);
+mixersIdle[1] = new THREE.AnimationMixer(animGroupsIdle[1]);
 
-let animMgrIdle1 = null;
-let animMgrIdle2 = null;
+mixersFly[0] = new THREE.AnimationMixer(animGroupsFly[0]);
+mixersFly[1] = new THREE.AnimationMixer(animGroupsFly[1]);
 
-let animMgrFly1 = null;
-let animMgrFly2 = null;
-
-// NB: Keep your own reference lists
-const idleTrinkets1 = new Set(); // Set is good for easy add/remove
-const idleTrinkets2 = new Set();
-const flyTrinkets1 = new Set();
-const flyTrinkets2 = new Set();
-
+let animMgrsIdle = [2];
+let animMgrsFly = [2];
 ///////////
 
 // Set up bounds for butterfly movement
@@ -331,6 +324,13 @@ async function checkExtras() {
 let results;
 checkExtras().catch(err => console.error('checkExtras() failed:', err));
 
+// poor man async: loadTrinkets requires table and layout
+waitAndCall(
+    [() => table, () => layout],
+    loadTrinkets,
+    20,
+    1000
+);
 
 // models handlers
 function handleModel(model, name) {
@@ -351,7 +351,24 @@ function handleAudio(buffer) {
 
 //#endregion LOADERS
 
+// 1-off, not in loaders, but treated as asset, because it runs long.
+// because of isOverTable() it requires scene and table.
+function loadTrinkets() {
+    console.log(scenario + ': loadTrinkets()');
+    createCanvases();
+
+    // Init scene
+    scene = new THREE.Scene();
+    setTable(); // add table to probe it
+
+    setLayout();
+    checkAssets(assets, ++assetsCount, 'Trinkets'); // ### TEST
+}
+
+
 function setLayout() {
+    console.log(scenario + ': setLayout()');
+
     // test translations
     layout.setPosition(0.2, tabletopY + 0.01, 0);   // a wee bit to the right, away from flower pot
     //layout.setRotation(Math.PI / 4, 0, 0);
@@ -385,11 +402,8 @@ function onTrinket(trinket, params, myLayout) {
     trinket.rotation.y = random(-Math.PI, Math.PI);
 }
 
-////////// move above to loades section
-
 let canvas = null, overlayCanvas = null, container = null;	// overlayContext - do not reuse, create on the fly
 // Why it is not that bad: I am not using context (drawind) on each frame, but only as necessary.
-
 
 // called from MoW_templates::checkAssets()
 let trinkets;
@@ -403,15 +417,13 @@ let composer = null;    // for debug
 function init() {
     console.log(scenario + ': init()');
 
-    // Back to old good container DIV with canvases inside.
-    // Advantage: easier and more logical to center single DIV than multiple canvases.
+    //// ### had to move to loadTrinkets() to account for long-running layout()
+    //createCanvases();
 
-    // Create container DIV, create canvas and overlayCanvas inside container
-    // NB: overlayCanvas is event-transparent by default. scenario_three_templates::setOverlayInteractive(overlayCanvas, interactive);
-    createCanvases();
+    //// Init scene
+    //scene = new THREE.Scene();
+    ////
 
-    // Init scene
-    scene = new THREE.Scene();
     scene.background = new THREE.Color(0xe0e0e0);
     //scene.fog = new THREE.Fog(0xe0e0e0, 1, 20);
 
@@ -483,17 +495,13 @@ function init() {
     controls.target.set(0, 1, 0);
 
     setGrass();
-    setTable();
+    // setTable();    //// had to move to loadTrinkets()
     setPot();
     setApple();
     setTree();
-    setButterflies();
+    setButterfly();
 
-    setLayout();    // can't run it before [Play] button because the scne and raycaster are required. Hence some delay on [Play]
-
-    //////// Brilliant DeepSeek suggestion:
-    //// whenReady(() => stone, setStones); etc
-    //// did not work, alas, when I on purpose set wrong assets counter. Leave it as it is for now.
+    //setLayout();    // can't run it before [Play] button because the secne and raycaster are required. Hence some delay on [Play]
 
     ////// init camera params
     //camera.userData.elapsedTime = 0;
@@ -505,12 +513,15 @@ function init() {
     //camera.userData.tgt1 = new THREE.Vector3();
     ////
 
-    //// ### overlayCanvas.style.zIndex = "10";
+    animMgrsIdle[0] = new AnimationManager(mixersIdle[0], animations);
+    animMgrsIdle[1] = new AnimationManager(mixersIdle[1], animations);
+    animMgrsFly[0] = new AnimationManager(mixersFly[0], animations);
+    animMgrsFly[1] = new AnimationManager(mixersFly[1], animations);
 
-    animMgrIdle1 = new AnimationManager(mixerIdle1, animations);
-    animMgrIdle2 = new AnimationManager(mixerIdle2, animations);
-    animMgrFly1 = new AnimationManager(mixerFly1, animations);
-    animMgrFly2 = new AnimationManager(mixerFly2, animations);
+    switchAnimation(animMgrsIdle[0], 'idle', 0);   // turn animation for the group once. Then just move trinkets between the groups.
+    switchAnimation(animMgrsIdle[1], 'idle', 0);
+    switchAnimation(animMgrsFly[0], 'hover', 0);
+    switchAnimation(animMgrsFly[1], 'hover', 0);
 
     if (DEBUG) {
         scene.add(new THREE.AxesHelper(5));
@@ -548,11 +559,6 @@ function initAllCustom() {
         ready = false;
     }
 
-    // loadingIndicator.hide();    // set in mow_template (does not show!?)
-
-    //// ### DEBUG: move to update(stage)
-    switchAnimation(animationManager, 'idle', 0);	// AnimationManager.js
-
     return ready;
 }
 
@@ -580,14 +586,14 @@ function update(delta) {
     // For example: mixer.update(delta); or object.rotation.y += delta;
 
     // animation
-    if (mixer) mixer.update(delta * 2);
+    if (butterfly.mixer) butterfly.mixer.update(delta * 2);
 
     // de-synchronize mixers
-    if (mixerIdle1) mixerIdle1.update(delta);
-    if (mixerIdle2) mixerIdle2.update(delta * 1.321);
+    mixersIdle[0].update(delta * 2);
+    mixersIdle[1].update(delta * 2.641);
 
-    if (mixerFly1) mixerFly1.update(delta * 1.71);
-    if (mixerFly2) mixerFly2.update(delta * 2);
+    mixersFly[0].update(delta * 1.71);
+    mixersFly[1].update(delta * 2);
 
     composer?.update();
 
@@ -632,10 +638,10 @@ function debugUpdate(delta) {
                 }
             });
 
-            switchAnimation(animMgrIdle1, 'idle', 0);   // turn animation for the group once. Then just move trinkets between the groups.
-            switchAnimation(animMgrIdle2, 'idle', 0);
-            switchAnimation(animMgrFly1, 'hover', 0);
-            switchAnimation(animMgrFly2, 'hover', 0);
+            switchAnimation(animMgrsIdle[0], 'idle', 0);   // turn animation for the group once. Then just move trinkets between the groups.
+            switchAnimation(animMgrsIdle[1], 'idle', 0);
+            switchAnimation(animMgrsFly[0], 'hover', 0);
+            switchAnimation(animMgrsFly[1], 'hover', 0);
             stage++;
             break;
         case 0:
@@ -700,10 +706,8 @@ function setTree() {
     scene.add(tree);
 }
 
-// ### use my TrinketLayout class
-//let layout;
-function setButterflies() {
-    console.log(scenario + ': setButterflies()');
+function setButterfly() {
+    console.log(scenario + ': setButterfly()');
 
     // single one as teaser
     // 1st: measure trinketD, no scaling
@@ -767,63 +771,38 @@ function hitCallback(object, point) {
 document.addEventListener("keydown", onDocumentKeyDown, false);
 
 function onDocumentKeyDown(event) {
-    switch (event.keyCode) {
-        case 32:	// space
+    //switch (event.keyCode) {  // deprecated
+    switch (event.key) {
+        case ' ':	// space
             let vis = layout.debugQuads.banner.visible;
             layout.setVisualize(!vis); // toggle
             break;
-        case 39:    // ->
-            stage++;
+        //case 39:    // ->
+        //    stage++;
+        //    break;
+        case 'a':
+            testAGswitch();
             break;
     }
 }
-function __onDocumentKeyDown(event) {
-    let name = '';
 
-    // debugger;
-    // 39: ->
-
-    switch (event.keyCode) {
-        case 32:	// space
-            let vis = layout.debugQuads.banner.visible;
-            layout.setVisualize(!vis); // toggle
-            break;
-        case 49:	// 1
-            name = 'idle';
-            break;
-
-        case 50:	// 2
-            name = 'hover';
-            break;
-    }
-
-    if (name) {
-        if (name == 'idle') {
-            //switch all to idle
-            //// AnimationManager::moveAll(fromGroup, fromSet, toGroup, toSet)
-            //moveAll(animGroupFly1, flyTrinkets1, animGroupIdle1, idleTrinkets1);
-            //moveAll(animGroupFly2, flyTrinkets2, animGroupIdle2, idleTrinkets2);
-
-            layout.trinkets.forEach((trinket) => {
-                if (trinket.userData.animationGroup == animGroupFly1)
-                    moveToAnimationGroup(trinket, animGroupIdle1)
-                else if (trinket.userData.animationGroup == animGroupFly2)
-                    moveToAnimationGroup(trinket, animGroupIdle1)
-            });
-        }
-        else {
-            //switch all to fly
-            //moveAll(animGroupIdle1, idleTrinkets1, animGroupFly1, flyTrinkets1);
-            //moveAll(animGroupIdle2, idleTrinkets2, animGroupFly2, flyTrinkets2);
-            layout.trinkets.forEach((trinket) => {
-                if (trinket.userData.animationGroup == animGroupIdle1)
-                    moveToAnimationGroup(trinket, animGroupFly1)
-                else if (trinket.userData.animationGroup == animGroupIdle2)
-                    moveToAnimationGroup(trinket, animGroupFly2)
-            });
+// test animation groups switching per trinket
+function testAGswitch() {
+    // if anim groups empty yet, turn on hover
+    if (animGroupsFly[0]._objects.length == 0) {
+        // if all empty, or just fly is empty: to fly
+        for (let i = 0; i < layout.trinkets.length; i++) {
+            let ai = layout.trinkets[i].userData.idx % 2;   // anim index: 0, 1
+            moveToAnimationGroup(layout.trinkets[i], animGroupsFly[ai]);
         }
     }
-
+    else {
+        // if fly not empty: to idle
+        for (let i = 0; i < layout.trinkets.length; i++) {
+            let ai = layout.trinkets[i].userData.idx % 2;   // anim index: 0, 1
+            moveToAnimationGroup(layout.trinkets[i], animGroupsIdle[ai]);
+        }
+    }
 }
 
 /**
@@ -848,8 +827,8 @@ function moveToAnimationGroup(trinket, group) {
             console.log(`WARNING: Trinket: ${trinket.name} UUID: ${trinket.uuid} already included in the group ${group.name}`);
             return;
         }
-        group.remove(trinket);    // if uncache() only, trinket keeps its animation! remove()
-        //group.uncache(trinket);
+        trinket.userData.animationGroup.remove(trinket);    // if uncache() only, trinket keeps its animation! remove()
+        trinket.userData.animationGroup.uncache(trinket);
     }
 
     if (group) {
@@ -866,24 +845,13 @@ function moveToAnimationGroup(trinket, group) {
 
 // Annoying rasing condition. Calling some function when some objects are not ready yet.
 // Attempt to handle:
-// objs[] - objects to wait for (!null)
+// getters - functions that read the current value each time: [() => raster, () => butterfly]
 // func - function to call when ready.
-function waitAndCall(objs, func, maxAttempts = 20, interval = 100) {
+function waitAndCall(getters, func, maxAttempts = 20, interval = 100) {
     let attempts = 0;
-
     const timer = setInterval(() => {
         attempts++;
-
-        // check objects
-        let condition = true;
-        for (let i = 0; i < objs.length; i++) {
-            if (!objs[i]) {
-                condition = false;
-                break;
-            }
-        }
-
-        if (condition) {
+        if (getters.every(g => g() != null)) {
             clearInterval(timer);
             func();
         } else if (attempts >= maxAttempts) {
