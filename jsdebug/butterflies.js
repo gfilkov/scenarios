@@ -15,6 +15,9 @@
 //    console.log('jsm - js patch loaded');
 //}
 
+//////// One more note: there is always scaling mess. To what size do I scale 3D object?
+// Let;s do it logically: 1 unit: 1 m. Table height is 0.8m, apple is about 0.06 - 0.08, etc.
+
 const scenario = "butterflies";
 const recordingDisabled = false;
 const recordingChecked = false;
@@ -23,42 +26,43 @@ const defaultMessage = null;
 
 //#region CONFIG
 //const pathTable = 'models/table/';	// local folder (Table.obj)
-const tabletopY = 2.415;    // 2.444;
+const tabletopY = 0.8;    // 2.415;    // /=3
 
 //// BANNER
-const BANNER_WIDTH = 3.4;
-const BANNER_HEIGHT = 2.2;
-const bannerCenterX = 0.35;
+const BANNER_WIDTH = 1.13;      // 3.4;
+const BANNER_HEIGHT = 0.73;     // 2.2;
+const bannerCenterX = 0.117;    // 0.35;
 const bannerCenterZ = 0;
 
 // lights
-const dirLtIntensity = 6;   // 8;   // 1;
-const ambLtIntensity = 20;  //32;   //2;
+const dirLtIntensity = 6;
+const ambLtIntensity = 20;
 
 // grass pad half-width (minus margin): grass-block-6x8
-const GRASS_W = 88;
-const GRASS_H = 60;
-const GRASS_SCALE = 512;
+const GRASS_W = 30; // 88;
+const GRASS_H = 20; // 60;
+const GRASS_SCALE = 171;    // 512;
 
-const POT_SCALE = 2;
-const POT_X = -1.7; // position on the table
-const POT_Z = - 0.7;
+const POT_SCALE = 0.67; // 2;
+const POT_X = -0.57;    // -1.7; // position on the table
+const POT_Z = -0.23;    // - 0.7;
 
-const APPLE_SCALE = 0.015;
-const APPLE_X = -1.7; // position on the table
-const APPLE_Z = 0.9;
+const APPLE_SCALE = 0.005;  // 0.015;
+const APPLE_X = -0.57;    // -1.7; // position on the table
+const APPLE_Z = 0.3;    // 0.9;
 
-const TREE_SCALE = 8;
-const TREE_X = -4;
-const TREE_Z = -2;
+const TREE_SCALE = 2.5; // 8;
+const TREE_X = -1.3;    // -4;
+const TREE_Z = -0.67;   // -2;
 
-const BUTTERFLY_SCALE = 1.2;    // to remove
-const appletopY = 2.71;
-const BUTTERFLY_X = -1.6;
-const BUTTERFLY_Z = 0.95;
-const BUTTERFLY_SPEED = 6;	// base speed of motion
+const BUTTERFLY_SCALE = 0.4;    // 1.2;
+const appletopY = 0.9;  // 0.903;    // 2.71;
+const BUTTERFLY_X = -0.533; // -1.6;
+const BUTTERFLY_Z = 0.317;  // 0.95;
 
-trinketD = 0.1;
+const TABLE_SCALE = 0.33;   // make table height natural 0.8
+
+trinketD = 0.1; // trinket D as is, without scaling.
 
 // Loaders
 // R2endpoint - defined in Play.html
@@ -296,8 +300,8 @@ async function createLayout() {
         rectBanner: { w: BANNER_WIDTH, h: BANNER_HEIGHT },   // centered at origin, XZ plane
         model: butterfly,
         trinketD: trinketD,
-        trinketSizeMin: 0.06,	// 0.15,	// restriction does not work!?
-        trinketSizeMax: 0.3,	// 0.6,
+        trinketSizeMin: 0.02,  // 2cm
+        trinketSizeMax: 0.1,    // 10cm
         density: 1.1,
         visualize: DEBUG,   // true,
         onTrinket: onTrinket
@@ -370,7 +374,7 @@ function setLayout() {
     console.log(scenario + ': setLayout()');
 
     // test translations
-    layout.setPosition(0.2, tabletopY + 0.01, 0);   // a wee bit to the right, away from flower pot
+    layout.setPosition(0.067, tabletopY + 0.0005, 0);   // a wee bit to the right, away from flower pot
     //layout.setRotation(Math.PI / 4, 0, 0);
 
     // handle butterflies out of table: visible = false? animation = 'hover'?
@@ -472,7 +476,7 @@ function init() {
         1000
     );
 
-    camera.position.set(4.0, 4.0, 4.0);
+    camera.position.set(1.3, 1.3, 1.3); // (4.0, 4.0, 4.0)
     camera.add(listener);
 
     // Init renderer: use pre-created canvas
@@ -573,7 +577,12 @@ function render(timestamp) {
     // 3. Your update logic
     update(delta);
 
+    /////  METRICS
+    let t0 = performance.now();
+
     renderer.render(scene, camera);
+
+    let dt = performance.now() - t0;
 }
 
 //#endregion FRAMEWORK
@@ -603,48 +612,46 @@ function update(delta) {
     //    butterfly.controller.update(delta);  // butterfly.controller is missing in clones
     //}
 
-    // debugUpdate(delta);
+    debugUpdate(delta);
+
+    if (butterflyController) {
+        butterflyController.update(delta);
+        butterflyController.applyToMeshes(layout.trinkets);
+    }
+
+    /////  METRICS
+    let xC = renderer.info.render.calls;
+    let xT = renderer.info.render.triangles;
+    let xX = renderer.info.memory.textures;
 
 }
 
+let butterflyController;
 function debugUpdate(delta) {
     switch (stage) {
-        case -1:
-            // ### DEBUG time only; normally all start from hover (fly) animation
-            layout.trinkets.forEach((trinket) => {
-                // assign to animation groups
-                // AnimationManager::addToGroup(group, set, obj)
-                if (trinket.userData.idx % 2 == 0) {
-                    // even
-                    if (trinket.userData.overTable) {
-                        // addToGroup(animGroupIdle2, idleTrinkets2, trinket)
-                        moveToAnimationGroup(trinket, animGroupIdle2);
-                    }
-                    else {
-                        // addToGroup(animGroupFly2, flyTrinkets2, trinket)
-                        moveToAnimationGroup(trinket, animGroupFly2);
-                    }
-                }
-                else {
-                    // odd
-                    if (trinket.userData.overTable) {
-                        // addToGroup(animGroupIdle1, idleTrinkets1, trinket)
-                        moveToAnimationGroup(trinket, animGroupIdle1);
-                    }
-                    else {
-                        // addToGroup(animGroupFly1, flyTrinkets1, trinket)
-                        moveToAnimationGroup(trinket, animGroupFly1);
-                    }
-                }
-            });
+        // test ButterflyController
+        case 0:
+            // let buttrflies fly freely; init controller
+            const bounds = {
+                min: new THREE.Vector3(-3, tabletopY, -3),
+                max: new THREE.Vector3(3, 4, 3),
+            };
 
-            switchAnimation(animMgrsIdle[0], 'idle', 0);   // turn animation for the group once. Then just move trinkets between the groups.
-            switchAnimation(animMgrsIdle[1], 'idle', 0);
-            switchAnimation(animMgrsFly[0], 'hover', 0);
-            switchAnimation(animMgrsFly[1], 'hover', 0);
+            butterflyController = new ButterflyController(layout.trinkets.length, bounds);
+
             stage++;
             break;
-        case 0:
+        case 1:
+            // wait for manual stage increment ('s')
+            break;
+        case 2:
+            // set targets
+            for (let i = 0; i < layout.trinkets.length; i++) {
+                let target = layout.trinkets[i].userData.target;
+                butterflyController.setTarget(i, target.x, target.y, target.z);
+            }
+
+            stage++;
             break;
     }
 }
@@ -654,13 +661,15 @@ function setGrass() {
 
     // grass-block-6x8
     grass.scale.set(2 * GRASS_SCALE, 1, GRASS_SCALE);
-    grass.position.z = -2;
+    grass.position.z = -0.4;
 
     scene.add(grass);
 }
 
 function setTable() {
     console.log(scenario + ': setTable()');
+
+    table.scale.set(TABLE_SCALE, TABLE_SCALE, TABLE_SCALE);
 
     // change cloth color
     table.traverse((child) => {
@@ -724,6 +733,11 @@ function setButterfly() {
     butterfly.position.set(BUTTERFLY_X, appletopY, BUTTERFLY_Z);
 
     scene.add(butterfly);
+
+    //// DEBUG
+    butterfly.traverse(child => {
+        if (child.isMesh) { console.log(`type: ${child.type} name: ${child.name}`); }
+    });
 }
 
 // find if trinket is on or above the table
@@ -777,11 +791,13 @@ function onDocumentKeyDown(event) {
             let vis = layout.debugQuads.banner.visible;
             layout.setVisualize(!vis); // toggle
             break;
-        //case 39:    // ->
-        //    stage++;
-        //    break;
+
         case 'a':
             testAGswitch();
+            break;
+
+        case 's':   // for debugUpdate()
+            stage++;
             break;
     }
 }
@@ -804,59 +820,5 @@ function testAGswitch() {
         }
     }
 }
-
-/**
- * 
- * huge issues again with movement of trinkets between animation groups (AG)
- * my functions or functions suggested by DeepSeek - crash after couple of movements between AGs.
- * My approach: keep AG tracer in the trinket itself: t.userData.animationGroup
- * t.userData.animationGroup:
- * - undefined: never was in any AG
- * - null: removed from AG
- * - AG0: remove from AG0, add to 'group'
- * group:
- * - valid: add to group
- * - null: remove from current group, set current group property to null
- */
-
-function moveToAnimationGroup(trinket, group) {
-    // remove from current group
-    if (trinket.userData.animationGroup) {
-        // if already there
-        if (trinket.userData.animationGroup == group) {
-            console.log(`WARNING: Trinket: ${trinket.name} UUID: ${trinket.uuid} already included in the group ${group.name}`);
-            return;
-        }
-        trinket.userData.animationGroup.remove(trinket);    // if uncache() only, trinket keeps its animation! remove()
-        trinket.userData.animationGroup.uncache(trinket);
-    }
-
-    if (group) {
-        // ### DEBUG: same UUID errors
-        // if (group._objects.find(({ name }) => name === trinket.name)) 
-        if (group._objects.find(({ uuid }) => uuid === trinket.uuid))
-            console.log(`ERROR: AG: ${group.name} trinket: ${trinket.name} UUID: ${trinket.uuid} already exists in the group!`);
-        group.add(trinket);
-    }
-
-    trinket.userData.animationGroup = group;    // valid AG or null
-}
 //#endregion TEST
 
-// Annoying rasing condition. Calling some function when some objects are not ready yet.
-// Attempt to handle:
-// getters - functions that read the current value each time: [() => raster, () => butterfly]
-// func - function to call when ready.
-function waitAndCall(getters, func, maxAttempts = 20, interval = 100) {
-    let attempts = 0;
-    const timer = setInterval(() => {
-        attempts++;
-        if (getters.every(g => g() != null)) {
-            clearInterval(timer);
-            func();
-        } else if (attempts >= maxAttempts) {
-            clearInterval(timer);
-            console.error('Assets failed to load after', maxAttempts, 'attempts');
-        }
-    }, interval);
-}
